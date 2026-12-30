@@ -728,6 +728,16 @@ func (workload *Workload) IsWaypointWorkload() bool {
 	return config.IsWaypoint(workload.Labels)
 }
 
+// IsAgentgatewayWorkload detects Istio-managed agentgateway ingress or waypoint proxies.
+func (workload *Workload) IsAgentgatewayWorkload() bool {
+	return config.IsAgentgatewayManaged(workload.Labels)
+}
+
+// AgentgatewayResourceKey returns the agentgateway Prometheus "gateway" label value when applicable.
+func (workload *Workload) AgentgatewayResourceKey() (string, bool) {
+	return config.AgentgatewayResourceKey(workload.Namespace, workload.Labels)
+}
+
 // WaypointFor returns the waypoint type (workload/service)
 func (workload *Workload) WaypointFor() string {
 	if !workload.IsWaypointWorkload() {

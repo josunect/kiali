@@ -376,6 +376,8 @@ func buildNamespaceTrafficMap(ctx context.Context, namespaceInfo graph.Namespace
 		}
 	}
 
+	runTelemetryContributors(ctx, namespace, namespaceInfo, trafficMap, o, globalInfo)
+
 	return trafficMap
 }
 

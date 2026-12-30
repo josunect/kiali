@@ -141,10 +141,13 @@ func (a AmbientAppender) handleWaypoints(trafficMap graph.TrafficMap, serviceSpl
 				toWaypointEdgeData := graph.WaypointEdgeInfo{
 					Direction: graph.WaypointEdgeDirectionTo,
 				}
-				for i, fromEdge := range waypoint.Edges {
+				// Walk backwards: removing during a forward range can leave len(edges) < i+1 and panic on [i+1:].
+				for j := len(waypoint.Edges) - 1; j >= 0; j-- {
+					fromEdge := waypoint.Edges[j]
 					if fromEdge.Dest.ID == n.ID {
 						toWaypointEdgeData.FromEdge = fromEdge
-						waypoint.Edges = append(waypoint.Edges[:i], waypoint.Edges[i+1:]...)
+						waypoint.Edges = append(waypoint.Edges[:j], waypoint.Edges[j+1:]...)
+						break
 					}
 				}
 				toEdge.Metadata[graph.Waypoint] = &toWaypointEdgeData

@@ -102,6 +102,41 @@ func workloadEntriesTrafficMapExcludedNs() map[string]*graph.Node {
 	return trafficMap
 }
 
+func TestAmbientBidirectionalWaypointManyFromEdges(t *testing.T) {
+	// Regression: removing matched from-edges during a forward range could shrink the slice
+	// until edges[i+1:] panics (e.g. slice bounds out of range [10:8]).
+	conf := config.NewConfig()
+	conf.KubernetesConfig.ClusterName = defaultCluster
+	config.Set(conf)
+
+	waypoint, err := graph.NewNode(defaultCluster, appNamespace, "", appNamespace, "agentgateway-waypoint", "", "", graph.GraphTypeVersionedApp)
+	require.NoError(t, err)
+	waypoint.Metadata[graph.IsWaypoint] = true
+
+	client, err := graph.NewNode(defaultCluster, appNamespace, appName, appNamespace, "productpage-v1", appName, "v1", graph.GraphTypeVersionedApp)
+	require.NoError(t, err)
+
+	trafficMap := graph.NewTrafficMap()
+	trafficMap[waypoint.ID] = waypoint
+	trafficMap[client.ID] = client
+
+	client.AddEdge(waypoint).Metadata[graph.ProtocolKey] = graph.HTTP.Name
+	for range 12 {
+		waypoint.AddEdge(client).Metadata[graph.ProtocolKey] = graph.HTTP.Name
+	}
+
+	a := AmbientAppender{
+		AccessibleNamespaces: map[string]*graph.AccessibleNamespace{
+			graph.GetClusterSensitiveKey(defaultCluster, appNamespace): {Cluster: defaultCluster, Name: appNamespace},
+		},
+		ShowWaypoints: true,
+	}
+	globalInfo := graph.NewGlobalInfo(setupMocks(t), nil, conf, []models.KubeCluster{}, NewGlobalIstioInfo())
+	require.NotPanics(t, func() {
+		a.AppendGraph(context.Background(), trafficMap, globalInfo, NewAppenderNamespaceInfo(appNamespace))
+	})
+}
+
 func TestRemoveWaypoint(t *testing.T) {
 	assert := require.New(t)
 

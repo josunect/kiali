@@ -99,6 +99,11 @@ const (
 const (
 	AmbientAnnotation               = "ambient.istio.io/redirection"
 	AmbientAnnotationEnabled        = "enabled"
+	AgentgatewayClassIngress        = "istio-agentgateway"
+	AgentgatewayClassLabel          = "gateway.networking.k8s.io/gateway-class-name"
+	AgentgatewayClassWaypoint       = "istio-agentgateway-waypoint"
+	AgentgatewayControllerIngress   = "istio.io-agentgateway-controller"
+	AgentgatewayControllerWaypoint  = "istio.io-agentgateway-waypoint-controller"
 	GatewayLabel                    = "gateway.networking.k8s.io/gateway-name" // On any k8s GW API gateway
 	IstioAmbientNamespaceLabel      = "istio.io/dataplane-mode"
 	IstioAmbientNamespaceLabelValue = "ambient"
@@ -766,6 +771,24 @@ type ExtensionConfig struct {
 	Name    string `yaml:"name"` // same name used in metrics "extension" attribute
 }
 
+// GraphTelemetryContributorMatch decides when a telemetry contributor runs for a namespace.
+type GraphTelemetryContributorMatch struct {
+	DetectViaMetrics  bool     `yaml:"detect_via_metrics,omitempty" json:"detectViaMetrics,omitempty"`
+	GatewayClassNames []string `yaml:"gateway_class_names,omitempty" json:"gatewayClassNames,omitempty"`
+}
+
+// GraphTelemetryContributorConfig configures an optional graph telemetry data source.
+type GraphTelemetryContributorConfig struct {
+	Enabled bool                           `yaml:"enabled,omitempty" json:"enabled,omitempty"`
+	Match   GraphTelemetryContributorMatch `yaml:"match,omitempty" json:"match,omitempty"`
+	Name    string                         `yaml:"name,omitempty" json:"name,omitempty"`
+}
+
+// GraphTelemetryConfig groups graph telemetry contributor settings.
+type GraphTelemetryConfig struct {
+	Contributors []GraphTelemetryContributorConfig `yaml:"contributors,omitempty" json:"contributors,omitempty"`
+}
+
 // GraphFindOption defines a single Graph Find/Hide Option
 type GraphFindOption struct {
 	AutoSelect  bool   `yaml:"auto_select,omitempty" json:"autoSelect,omitempty"`
@@ -920,6 +943,7 @@ type KialiFeatureFlags struct {
 	Clustering            FeatureFlagClustering     `yaml:"clustering,omitempty" json:"clustering,omitempty"`
 	CustomWorkloadTypes   []metav1.GroupVersionKind `yaml:"custom_workload_types,omitempty" json:"customWorkloadTypes,omitempty"`
 	DisabledFeatures      []string                  `yaml:"disabled_features,omitempty" json:"disabledFeatures,omitempty"`
+	GraphTelemetry        GraphTelemetryConfig      `yaml:"graph_telemetry,omitempty" json:"graphTelemetry,omitempty"`
 	IstioAnnotationAction bool                      `yaml:"istio_annotation_action,omitempty" json:"istioAnnotationAction"`
 	IstioInjectionAction  bool                      `yaml:"istio_injection_action,omitempty" json:"istioInjectionAction"`
 	IstioUpgradeAction    bool                      `yaml:"istio_upgrade_action,omitempty" json:"istioUpgradeAction"`
@@ -1983,7 +2007,53 @@ func IsGateway(labels, templateAnnotations map[string]string) bool {
 		return true
 	}
 
+	// Istio agentgateway ingress (GatewayClass istio-agentgateway)
+	if labels["gateway.istio.io/managed"] == AgentgatewayControllerIngress {
+		return true
+	}
+
 	return false
+}
+
+// IsAgentgatewayManaged returns true when the workload is an Istio-managed agentgateway proxy.
+// EffectiveGraphTelemetryContributors returns configured contributors or built-in defaults.
+func (conf Config) EffectiveGraphTelemetryContributors() []GraphTelemetryContributorConfig {
+	if len(conf.KialiFeatureFlags.GraphTelemetry.Contributors) > 0 {
+		return conf.KialiFeatureFlags.GraphTelemetry.Contributors
+	}
+	return []GraphTelemetryContributorConfig{
+		{
+			Name:    "agentgateway",
+			Enabled: true,
+			Match: GraphTelemetryContributorMatch{
+				DetectViaMetrics: true,
+				GatewayClassNames: []string{
+					AgentgatewayClassIngress,
+					AgentgatewayClassWaypoint,
+				},
+			},
+		},
+	}
+}
+
+func IsAgentgatewayManaged(labels map[string]string) bool {
+	managed := labels["gateway.istio.io/managed"]
+	return managed == AgentgatewayControllerIngress || managed == AgentgatewayControllerWaypoint
+}
+
+// AgentgatewayResourceKey returns the Prometheus gateway label value "namespace/name" for a workload in namespace.
+func AgentgatewayResourceKey(namespace string, labels map[string]string) (string, bool) {
+	if !IsAgentgatewayManaged(labels) {
+		return "", false
+	}
+	name, ok := labels[GatewayLabel]
+	if !ok || name == "" {
+		return "", false
+	}
+	if namespace == "" {
+		return "", false
+	}
+	return namespace + "/" + name, true
 }
 
 // GetSafeClusterName checks the input value provides a default cluster name if it's empty

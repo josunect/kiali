@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/labels"
+
 	"github.com/kiali/kiali/business"
 	"github.com/kiali/kiali/cache"
 	"github.com/kiali/kiali/graph"
@@ -465,6 +467,26 @@ func getAppWorkloads(cluster, namespace, app, version string, gi *GlobalInfo) []
 			} else if verLabelNameFound && workload.Labels[verLabelName] == version {
 				result = append(result, workload)
 			}
+		}
+	}
+	return result
+}
+
+// WorkloadsForService returns workloads selected by the Kubernetes service, or workloads for the
+// same app name when the service has no selector.
+func WorkloadsForService(cluster, namespace, serviceName string, gi *GlobalInfo) []models.WorkloadListItem {
+	if serviceName == "" || serviceName == graph.Unknown {
+		return nil
+	}
+	svc, ok := getServiceDefinition(cluster, namespace, serviceName, gi)
+	if !ok || len(svc.Selector) == 0 {
+		return getAppWorkloads(cluster, namespace, serviceName, "", gi)
+	}
+	selector := labels.SelectorFromSet(svc.Selector)
+	result := []models.WorkloadListItem{}
+	for _, workload := range getWorkloadList(cluster, namespace, gi).Workloads {
+		if selector.Matches(labels.Set(workload.Labels)) {
+			result = append(result, workload)
 		}
 	}
 	return result
