@@ -1,4 +1,4 @@
-package agentgateway
+package business
 
 import (
 	"context"
@@ -15,17 +15,15 @@ import (
 	"github.com/kiali/kiali/prometheus/prometheustest"
 )
 
-func TestContributorApplies(t *testing.T) {
+func TestShouldUseAgentgatewayWorkloadMetrics(t *testing.T) {
 	conf := config.NewConfig()
-	cfg := config.GraphTelemetryContributorConfig{
-		Enabled: true,
-		Name:    telcontrib.NameAgentgateway,
-	}
+	config.Set(conf)
 	api := new(prometheustest.PromAPIMock)
 	client, err := prometheus.NewClient(*conf, "")
 	require.NoError(t, err)
 	client.Inject(api)
 
+	srv := NewMetricsService(client, config.Get())
 	q := models.IstioMetricsQuery{Namespace: "bookinfo", Workload: "bookinfo-gateway"}
 	q.FillDefaults()
 
@@ -36,14 +34,5 @@ func TestContributorApplies(t *testing.T) {
 		},
 	})
 
-	var c Contributor
-	assert.True(t, c.Applies(context.Background(), cfg, &q, client))
-}
-
-func TestLabelsBuilderErrors(t *testing.T) {
-	lb := NewLabelsBuilder("bookinfo/bookinfo-gateway")
-	assert.Equal(t, `{gateway="bookinfo/bookinfo-gateway"}`, lb.Build())
-	errs := lb.BuildForErrors()
-	require.Len(t, errs, 1)
-	assert.Contains(t, errs[0], `status=~"4..|5.."`)
+	assert.True(t, srv.shouldUseAgentgatewayWorkloadMetrics(context.Background(), &q))
 }

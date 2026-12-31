@@ -12,7 +12,9 @@
 
 # Summary
 
-Add **telemetry contributors**: optional, Prometheus-backed plugins registered in Go, configured under `kiali_feature_flags.graph_telemetry.contributors`. They extend the Istio stack for **graph** (`trafficMap` / `addTraffic`) and/or **workload metrics** (`GetMetrics`). The first contributor integrates **Istio agentgateway** (`agentgateway_*`, Gateway API classes `istio-agentgateway` / `istio-agentgateway-waypoint`).
+Add **graph telemetry contributors**: optional, Prometheus-backed plugins registered in Go, configured under `kiali_feature_flags.graph_telemetry.contributors`. They extend the Istio graph vendor (`trafficMap` / `addTraffic`). The first contributor integrates **Istio agentgateway** (`agentgateway_*`, Gateway API classes `istio-agentgateway` / `istio-agentgateway-waypoint`).
+
+Workload **metrics** for agentgateway gateways remain a small, separate path in `business/` (Prometheus probe on `gateway=ns/workload`); they do not use the graph contributor config.
 
 # Motivation
 
@@ -31,7 +33,7 @@ Kiali already has the **Extensions API** ([extensions KEP](../extensions/proposa
 | Finalizer; external systems anchored to mesh | Mesh infra (ingress/waypoint workloads) |
 | Service-level `graph.Id` only | Versioned-app workloads, `InjectServiceNodes`, `IsWaypoint` / ambient |
 
-Extensions target **third-party** telemetry hung on the mesh. Agentgateway is **first-party mesh plumbing**. Mapping only via Extensions loses (unless heavily custom recording rules): workload/version edges, service inject chains, waypoint semantics, and east-west client paths (ztunnel + waypoint correlation). Extensions also do not cover workload detail metrics (`agentgateway_*` on the metrics API).
+Extensions target **third-party** telemetry hung on the mesh. Agentgateway is **first-party mesh plumbing**. Mapping only via Extensions loses (unless heavily custom recording rules): workload/version edges, service inject chains, waypoint semantics, and east-west client paths (ztunnel + waypoint correlation).
 
 ## Why not a new TelemetryVendor
 
@@ -39,14 +41,13 @@ Kiali exposes a single `telemetryVendor` per graph request (only `istio` is supp
 
 ## Why contributors
 
-Contributors are a **first-party extension point** (graph + metrics share config and namespace match helpers):
+Contributors are a **graph extension point**:
 
-- **Graph**: after namespace Istio Prom queries, **before** appenders (`runTelemetryContributors` in `buildNamespaceTrafficMap`); reuse **`addTraffic` / `addNode`**.
-- **Metrics**: `MetricsService.GetMetrics` delegates to `business/metrics/contributors` before the default `istio_*` path.
-- **Shared**: `contributors/` package (`Match`, Prometheus probes, contributor name constants).
-- **Scalable**: new contributor = Go registry entries in graph and business; **configurable** via the same contributor list (`enabled`, `graph`, `metrics`, `match`).
+- Run after namespace Istio Prom queries, **before** appenders (`runTelemetryContributors` in `buildNamespaceTrafficMap`); reuse **`addTraffic` / `addNode`**.
+- **Shared match helpers** in `contributors/` (`Match`, namespace/gateway Prometheus probes, name constants)—also used by workload metrics probe, not by contributor registry.
+- **Scalable**: new graph contributor = Go registry entry + `match` in config.
 
-Not user-defined PromQL in YAML; each source remains first-party code (same trade-off as appenders).
+Not user-defined PromQL in YAML; each source remains first-party code.
 
 # Diagrams
 
@@ -64,24 +65,23 @@ Gateway API **GatewayClass** resources for Istio agentgateway (used in `match.ga
 
 # Implementation
 
-**Shared (`contributors/`)**
+**Shared (`contributors/`)** — match/probe helpers for graph (and workload metrics probe only):
 
 - `Match`, `NamespaceHasAgentgatewayMetrics`, `GatewayHasAgentgatewayMetrics`, `NameAgentgateway`, `AgentgatewayRequestsMetric`.
 
 **Graph (`graph/telemetry/istio/`)**
 
-- `telemetry_contributor.go`: orchestration; skips contributors with `GraphEnabled() == false`.
+- `telemetry_contributor.go`: orchestration; respects `enabled` + `match`.
 - `telemetry_contributor_agentgateway.go`: Prom queries, `WorkloadsForService`, ztunnel correlation, `addTraffic`.
 - `appender/ambient.go`: safe waypoint edge removal when many contributor edges exist.
 
-**Workload metrics (`business/metrics/contributors/`)**
+**Workload metrics (`business/agentgateway_workload_metrics.go`)**
 
-- `FetchWorkloadMetrics`: iterates `EffectiveGraphTelemetryContributors()`; first matching contributor with `MetricsEnabled()`.
-- `agentgateway/`: maps `agentgateway_*` → Kiali metric names (`request_count`, histograms, TCP byte counters).
+- When `GetMetrics` is workload-scoped and `GatewayHasAgentgatewayMetrics` is true, fetch `agentgateway_*` mapped to standard Kiali metric names. Independent of `graph_telemetry.contributors`.
 
 **Config (`config/config.go`)**
 
-- `GraphTelemetryContributorConfig`: `graph` / `metrics` pointers (default **true** when `enabled`); `GraphEnabled()` / `MetricsEnabled()`.
+- `GraphTelemetryConfig` / `GraphTelemetryContributorConfig` / `EffectiveGraphTelemetryContributors()` — graph only.
 
 # Configuration
 
@@ -91,8 +91,6 @@ kiali_feature_flags:
     contributors:
       - name: agentgateway
         enabled: true
-        graph: true
-        metrics: true
         match:
           detect_via_metrics: true
           gateway_class_names:
@@ -101,14 +99,14 @@ kiali_feature_flags:
 ```
 
 - `name`: registry key (`agentgateway` today).
-- `graph` / `metrics`: omit or `true` to enable that surface; set `false` to disable graph-only or metrics-only.
-- `match`: namespace scope for **graph** (`detect_via_metrics` and/or `gateway_class_names`). **Workload metrics** use per-gateway Prometheus probe `agentgateway_requests_total{gateway="ns/workload"}` when `metrics` is enabled.
+- `match`: namespace scope (`detect_via_metrics` and/or `gateway_class_names`).
 
-Defaults when `contributors` is omitted: agentgateway enabled with graph and metrics on (see `EffectiveGraphTelemetryContributors()`).
+Defaults when `contributors` is omitted: agentgateway enabled (see `EffectiveGraphTelemetryContributors()`).
 
 # Non-Goals
 
 - Declarative PromQL / label-mapping profiles in config.
+- A shared contributor registry for workload metrics (graph config does not drive metrics).
 - Primary integration via recording rules to `istio_*` or `kiali_ext_*`.
 - Extending the Extensions appender for native agentgateway.
-- A standalone `telemetryVendor` for agentgateway (or per-gateway-class vendors).
+- A standalone `telemetryVendor` for agentgateway.

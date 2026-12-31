@@ -46,7 +46,7 @@ func runTelemetryContributors(ctx context.Context, namespace string, namespaceIn
 
 	registry := defaultTelemetryContributors()
 	for _, cfg := range contributors {
-		if cfg.Name == "" || !cfg.GraphEnabled() {
+		if cfg.Name == "" || !cfg.Enabled {
 			continue
 		}
 		impl, ok := registry[cfg.Name]
