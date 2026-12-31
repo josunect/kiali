@@ -6,13 +6,12 @@ import (
 	"time"
 
 	"github.com/kiali/kiali/config"
+	telcontrib "github.com/kiali/kiali/contributors"
 	"github.com/kiali/kiali/graph"
 	"github.com/kiali/kiali/graph/telemetry/istio/appender"
 	"github.com/kiali/kiali/log"
 	"github.com/kiali/kiali/models"
 )
-
-const agentgatewayRequestsMetric = "agentgateway_requests_total"
 
 type agentgatewayBackendTraffic struct {
 	code     string
@@ -25,16 +24,16 @@ type agentgatewayBackendTraffic struct {
 type agentgatewayTelemetryContributor struct{}
 
 func (agentgatewayTelemetryContributor) name() string {
-	return ContributorAgentgateway
+	return telcontrib.NameAgentgateway
 }
 
 func (agentgatewayTelemetryContributor) applies(c *telemetryContributorContext, cfg config.GraphTelemetryContributorConfig) bool {
 	if c == nil || c.globalInfo == nil {
 		return false
 	}
-	hasMetrics := namespaceHasAgentgatewayMetrics(c.ctx, c.globalInfo, c.namespace)
+	hasMetrics := telcontrib.NamespaceHasAgentgatewayMetrics(c.ctx, c.globalInfo.PromClient, c.namespace)
 	classes := namespaceGatewayClassNames(c.ctx, c.globalInfo, c.cluster, c.namespace)
-	return contributorMatch(cfg.Match, classes, hasMetrics)
+	return telcontrib.Match(cfg.Match, classes, hasMetrics)
 }
 
 func (agentgatewayTelemetryContributor) contribute(c *telemetryContributorContext) error {
@@ -44,7 +43,7 @@ func (agentgatewayTelemetryContributor) contribute(c *telemetryContributorContex
 
 func defaultTelemetryContributors() map[string]telemetryContributor {
 	return map[string]telemetryContributor{
-		ContributorAgentgateway: agentgatewayTelemetryContributor{},
+		telcontrib.NameAgentgateway: agentgatewayTelemetryContributor{},
 	}
 }
 
@@ -63,7 +62,7 @@ func contributeAgentgatewayHTTPTraffic(c *telemetryContributorContext) {
 
 	groupBy := "gateway,backend,status,protocol,method,route"
 	query := fmt.Sprintf(`sum(rate(%s{gateway=~"%s/.*"} [%vs])) by (%s) %s`,
-		agentgatewayRequestsMetric,
+		telcontrib.AgentgatewayRequestsMetric,
 		c.namespace,
 		int(duration.Seconds()),
 		groupBy,
@@ -205,7 +204,7 @@ func addAgentgatewayServiceDestTraffic(c *telemetryContributorContext, val float
 	workloads := appender.WorkloadsForService(destCluster, destSvcNs, destSvcName, c.globalInfo)
 	if len(workloads) == 0 {
 		inject := injectAgentgatewayServiceNode(c.o, destCluster, destSvcNs, destSvcName, graph.Unknown, sourceIsWaypoint, destIsWaypoint)
-		addTraffic(c.ctx, c.trafficMap, agentgatewayRequestsMetric, inject, val, protocol, code, flags, host,
+		addTraffic(c.ctx, c.trafficMap, telcontrib.AgentgatewayRequestsMetric, inject, val, protocol, code, flags, host,
 			sourceCluster, sourceWlNs, sourceSvc, sourceWl, sourceApp, sourceVer,
 			destCluster, destSvcNs, destSvcName, destSvcNs, graph.Unknown, destSvcName, graph.Unknown,
 			sourceIsWaypoint, destIsWaypoint, c.o)
@@ -220,7 +219,7 @@ func addAgentgatewayServiceDestTraffic(c *telemetryContributorContext, val float
 	for _, wl := range workloads {
 		destWl, destApp, destVer := agentgatewayDestWorkloadIdentity(wl, c.globalInfo.Conf)
 		inject := injectAgentgatewayServiceNode(c.o, destCluster, destSvcNs, destSvcName, destWl, sourceIsWaypoint, destIsWaypoint)
-		addTraffic(c.ctx, c.trafficMap, agentgatewayRequestsMetric, inject, valEach, protocol, code, flags, host,
+		addTraffic(c.ctx, c.trafficMap, telcontrib.AgentgatewayRequestsMetric, inject, valEach, protocol, code, flags, host,
 			sourceCluster, sourceWlNs, sourceSvc, sourceWl, sourceApp, sourceVer,
 			destCluster, destSvcNs, destSvcName, destSvcNs, destWl, destApp, destVer,
 			sourceIsWaypoint, destIsWaypoint, c.o)

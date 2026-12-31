@@ -1,18 +1,15 @@
-package business
+package agentgateway
 
-const (
-	agentgatewayStatusErrorRegex = "4..|5.."
-)
+const statusErrorRegex = "4..|5.."
 
-type agentgatewayMetric struct {
+type metricDefinition struct {
 	kialiName      string
 	promName       string
 	isHisto        bool
 	useErrorLabels bool
 }
 
-// agentgatewayMetrics map Kiali metric names to agentgateway Prometheus series for gateway workloads.
-var agentgatewayMetrics = []agentgatewayMetric{
+var metrics = []metricDefinition{
 	{
 		kialiName: "request_count",
 		promName:  "agentgateway_requests_total",
@@ -45,7 +42,7 @@ var agentgatewayMetrics = []agentgatewayMetric{
 	},
 }
 
-func (m *agentgatewayMetric) labelsToUse(labels string, labelsError []string) []string {
+func (m *metricDefinition) labelsToUse(labels string, labelsError []string) []string {
 	if m.useErrorLabels {
 		return labelsError
 	}

@@ -2,7 +2,6 @@ package istio
 
 import (
 	"context"
-	"strings"
 
 	"github.com/kiali/kiali/business"
 	"github.com/kiali/kiali/config"
@@ -10,8 +9,6 @@ import (
 	"github.com/kiali/kiali/graph/telemetry/istio/appender"
 	"github.com/kiali/kiali/log"
 )
-
-const ContributorAgentgateway = "agentgateway"
 
 // telemetryContributorContext carries per-namespace state for telemetry contributors.
 type telemetryContributorContext struct {
@@ -49,7 +46,7 @@ func runTelemetryContributors(ctx context.Context, namespace string, namespaceIn
 
 	registry := defaultTelemetryContributors()
 	for _, cfg := range contributors {
-		if cfg.Name == "" || !cfg.Enabled {
+		if cfg.Name == "" || !cfg.GraphEnabled() {
 			continue
 		}
 		impl, ok := registry[cfg.Name]
@@ -84,32 +81,4 @@ func namespaceGatewayClassNames(ctx context.Context, gi *appender.GlobalInfo, cl
 		classes = append(classes, string(gw.Spec.GatewayClassName))
 	}
 	return classes
-}
-
-func contributorMatch(cfg config.GraphTelemetryContributorMatch, classes []string, hasAgentgatewayMetrics bool) bool {
-	if cfg.DetectViaMetrics && hasAgentgatewayMetrics {
-		return true
-	}
-	if len(cfg.GatewayClassNames) == 0 {
-		return false
-	}
-	classSet := make(map[string]struct{}, len(classes))
-	for _, c := range classes {
-		classSet[strings.ToLower(c)] = struct{}{}
-	}
-	for _, want := range cfg.GatewayClassNames {
-		if _, ok := classSet[strings.ToLower(want)]; ok {
-			return true
-		}
-	}
-	return false
-}
-
-func namespaceHasAgentgatewayMetrics(ctx context.Context, gi *appender.GlobalInfo, namespace string) bool {
-	if gi == nil || gi.PromClient == nil || namespace == "" {
-		return false
-	}
-	selector := `{gateway=~"` + namespace + `/.*"}`
-	names, err := gi.PromClient.GetMetricsForLabels(ctx, []string{agentgatewayRequestsMetric}, selector)
-	return err == nil && len(names) > 0
 }

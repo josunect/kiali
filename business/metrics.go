@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kiali/kiali/business/metrics/contributors"
 	"github.com/kiali/kiali/config"
 	"github.com/kiali/kiali/models"
 	"github.com/kiali/kiali/prometheus"
@@ -26,8 +27,8 @@ func NewMetricsService(prom prometheus.ClientInterface, conf *config.Config) *Me
 }
 
 func (in *MetricsService) GetMetrics(ctx context.Context, q models.IstioMetricsQuery, scaler func(n string) float64) (models.MetricsMap, error) {
-	if in.shouldUseAgentgatewayMetrics(ctx, &q) {
-		return in.fetchAllAgentgatewayMetrics(ctx, q, scaler)
+	if metrics, ok, err := contributors.FetchWorkloadMetrics(ctx, in.conf, q, in.prom, scaler); ok {
+		return metrics, err
 	}
 	lb := createMetricsLabelsBuilder(&q, in.conf)
 	grouping := strings.Join(q.ByLabels, ",")

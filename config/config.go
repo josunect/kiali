@@ -780,8 +780,32 @@ type GraphTelemetryContributorMatch struct {
 // GraphTelemetryContributorConfig configures an optional graph telemetry data source.
 type GraphTelemetryContributorConfig struct {
 	Enabled bool                           `yaml:"enabled,omitempty" json:"enabled,omitempty"`
+	Graph   *bool                          `yaml:"graph,omitempty" json:"graph,omitempty"`
 	Match   GraphTelemetryContributorMatch `yaml:"match,omitempty" json:"match,omitempty"`
+	Metrics *bool                          `yaml:"metrics,omitempty" json:"metrics,omitempty"`
 	Name    string                         `yaml:"name,omitempty" json:"name,omitempty"`
+}
+
+// GraphEnabled returns whether the contributor should run during graph generation (default true when enabled).
+func (c GraphTelemetryContributorConfig) GraphEnabled() bool {
+	if !c.Enabled {
+		return false
+	}
+	if c.Graph != nil {
+		return *c.Graph
+	}
+	return true
+}
+
+// MetricsEnabled returns whether the contributor should run for workload metrics (default true when enabled).
+func (c GraphTelemetryContributorConfig) MetricsEnabled() bool {
+	if !c.Enabled {
+		return false
+	}
+	if c.Metrics != nil {
+		return *c.Metrics
+	}
+	return true
 }
 
 // GraphTelemetryConfig groups graph telemetry contributor settings.

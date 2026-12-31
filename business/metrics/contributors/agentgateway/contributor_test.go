@@ -1,4 +1,4 @@
-package business
+package agentgateway
 
 import (
 	"context"
@@ -9,35 +9,39 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kiali/kiali/config"
+	telcontrib "github.com/kiali/kiali/contributors"
 	"github.com/kiali/kiali/models"
 	"github.com/kiali/kiali/prometheus"
 	"github.com/kiali/kiali/prometheus/prometheustest"
 )
 
-func TestShouldUseAgentgatewayMetrics(t *testing.T) {
+func TestContributorApplies(t *testing.T) {
 	conf := config.NewConfig()
-	config.Set(conf)
+	cfg := config.GraphTelemetryContributorConfig{
+		Enabled: true,
+		Name:    telcontrib.NameAgentgateway,
+	}
 	api := new(prometheustest.PromAPIMock)
 	client, err := prometheus.NewClient(*conf, "")
 	require.NoError(t, err)
 	client.Inject(api)
 
-	srv := NewMetricsService(client, config.Get())
 	q := models.IstioMetricsQuery{Namespace: "bookinfo", Workload: "bookinfo-gateway"}
 	q.FillDefaults()
 
 	api.OnQueryTime(`count({gateway="bookinfo/bookinfo-gateway"}) by (__name__)`, nil, model.Vector{
 		&model.Sample{
-			Metric: model.Metric{model.MetricNameLabel: "agentgateway_requests_total"},
+			Metric: model.Metric{model.MetricNameLabel: telcontrib.AgentgatewayRequestsMetric},
 			Value:  1,
 		},
 	})
 
-	assert.True(t, srv.shouldUseAgentgatewayMetrics(context.Background(), &q))
+	var c Contributor
+	assert.True(t, c.Applies(context.Background(), cfg, &q, client))
 }
 
-func TestAgentgatewayMetricsLabelsBuilderErrors(t *testing.T) {
-	lb := NewAgentgatewayMetricsLabelsBuilder("bookinfo/bookinfo-gateway")
+func TestLabelsBuilderErrors(t *testing.T) {
+	lb := NewLabelsBuilder("bookinfo/bookinfo-gateway")
 	assert.Equal(t, `{gateway="bookinfo/bookinfo-gateway"}`, lb.Build())
 	errs := lb.BuildForErrors()
 	require.Len(t, errs, 1)

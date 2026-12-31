@@ -5,8 +5,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/kiali/kiali/config"
 )
 
 func TestParseAgentgatewayBackend(t *testing.T) {
@@ -21,24 +19,4 @@ func TestParseAgentgatewayGateway(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "bookinfo", ns)
 	assert.Equal(t, "bookinfo-gateway", name)
-}
-
-func TestContributorMatchGatewayClass(t *testing.T) {
-	match := contributorMatch(
-		config.GraphTelemetryContributorMatch{
-			GatewayClassNames: []string{config.AgentgatewayClassWaypoint},
-		},
-		[]string{config.AgentgatewayClassWaypoint},
-		false,
-	)
-	assert.True(t, match)
-}
-
-func TestContributorMatchMetrics(t *testing.T) {
-	match := contributorMatch(
-		config.GraphTelemetryContributorMatch{DetectViaMetrics: true},
-		nil,
-		true,
-	)
-	assert.True(t, match)
 }
