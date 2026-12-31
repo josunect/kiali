@@ -14,8 +14,6 @@
 
 Add **graph telemetry contributors**: optional, Prometheus-backed plugins registered in Go, configured under `kiali_feature_flags.graph_telemetry.contributors`. They extend the Istio graph vendor (`trafficMap` / `addTraffic`). The first contributor integrates **Istio agentgateway** (`agentgateway_*`, Gateway API classes `istio-agentgateway` / `istio-agentgateway-waypoint`).
 
-Workload **metrics** for agentgateway gateways remain a small, separate path in `business/` (Prometheus probe on `gateway=ns/workload`); they do not use the graph contributor config.
-
 # Motivation
 
 Istio ambient with agentgateway exposes HTTP telemetry on `agentgateway_requests_total` (`gateway`, `backend`, `status`, …), not on destination-reported `istio_requests_total` with `destination_workload` / canonical revision labels.
@@ -57,7 +55,15 @@ Gateway API **GatewayClass** resources for Istio agentgateway (used in `match.ga
 
 **Ingress** (`istio-agentgateway`): external traffic into the mesh via `agentgateway_requests_total` on the ingress gateway workload.
 
-![Agentgateway ingress graph](agent-gateway.png "Bookinfo graph with agentgateway ingress")
+Without the contributor, Kiali still sees ztunnel TCP and standard `istio_*` where present, but **ingress HTTP through agentgateway does not expand** into the versioned app graph (missing workloads and east–west edges):
+
+**From this:**
+
+![Bookinfo graph without agentgateway contributor](agent-gateway-no-changes.png "Versioned app graph before contributor: sparse productpage island")
+
+**To this:**
+
+![Bookinfo graph with agentgateway contributor](agent-gateway.png "Versioned app graph after contributor: full bookinfo topology")
 
 **Waypoint** (`istio-agentgateway-waypoint`): L7 on the waypoint; contributor correlates waypoint HTTP `backend` labels with ztunnel TCP for client workload edges.
 
