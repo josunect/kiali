@@ -2015,7 +2015,6 @@ func IsGateway(labels, templateAnnotations map[string]string) bool {
 	return false
 }
 
-// IsAgentgatewayManaged returns true when the workload is an Istio-managed agentgateway proxy.
 // EffectiveGraphTelemetryContributors returns configured contributors or built-in defaults.
 func (conf Config) EffectiveGraphTelemetryContributors() []GraphTelemetryContributorConfig {
 	if len(conf.KialiFeatureFlags.GraphTelemetry.Contributors) > 0 {
@@ -2034,26 +2033,6 @@ func (conf Config) EffectiveGraphTelemetryContributors() []GraphTelemetryContrib
 			},
 		},
 	}
-}
-
-func IsAgentgatewayManaged(labels map[string]string) bool {
-	managed := labels["gateway.istio.io/managed"]
-	return managed == AgentgatewayControllerIngress || managed == AgentgatewayControllerWaypoint
-}
-
-// AgentgatewayResourceKey returns the Prometheus gateway label value "namespace/name" for a workload in namespace.
-func AgentgatewayResourceKey(namespace string, labels map[string]string) (string, bool) {
-	if !IsAgentgatewayManaged(labels) {
-		return "", false
-	}
-	name, ok := labels[GatewayLabel]
-	if !ok || name == "" {
-		return "", false
-	}
-	if namespace == "" {
-		return "", false
-	}
-	return namespace + "/" + name, true
 }
 
 // GetSafeClusterName checks the input value provides a default cluster name if it's empty

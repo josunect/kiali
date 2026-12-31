@@ -26,9 +26,6 @@ func NewMetricsService(prom prometheus.ClientInterface, conf *config.Config) *Me
 }
 
 func (in *MetricsService) GetMetrics(ctx context.Context, q models.IstioMetricsQuery, scaler func(n string) float64) (models.MetricsMap, error) {
-	if in.shouldUseAgentgatewayWorkloadMetrics(ctx, &q) {
-		return in.fetchAgentgatewayWorkloadMetrics(ctx, q, scaler)
-	}
 	lb := createMetricsLabelsBuilder(&q, in.conf)
 	grouping := strings.Join(q.ByLabels, ",")
 	return in.fetchAllMetrics(ctx, q, lb, grouping, scaler)

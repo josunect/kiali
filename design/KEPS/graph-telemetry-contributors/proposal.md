@@ -44,7 +44,7 @@ Kiali exposes a single `telemetryVendor` per graph request (only `istio` is supp
 Contributors are a **graph extension point**:
 
 - Run after namespace Istio Prom queries, **before** appenders (`runTelemetryContributors` in `buildNamespaceTrafficMap`); reuse **`addTraffic` / `addNode`**.
-- **Shared match helpers** in `contributors/` (`Match`, namespace/gateway Prometheus probes, name constants)—also used by workload metrics probe, not by contributor registry.
+- **Shared match helpers** in `contributors/` (`Match`, namespace/gateway Prometheus probes, name constants).
 - **Scalable**: new graph contributor = Go registry entry + `match` in config.
 
 Not user-defined PromQL in YAML; each source remains first-party code.
@@ -65,7 +65,7 @@ Gateway API **GatewayClass** resources for Istio agentgateway (used in `match.ga
 
 # Implementation
 
-**Shared (`contributors/`)** — match/probe helpers for graph (and workload metrics probe only):
+**Shared (`contributors/`)** — match/probe helpers for graph:
 
 - `Match`, `NamespaceHasAgentgatewayMetrics`, `GatewayHasAgentgatewayMetrics`, `NameAgentgateway`, `AgentgatewayRequestsMetric`.
 
@@ -74,10 +74,6 @@ Gateway API **GatewayClass** resources for Istio agentgateway (used in `match.ga
 - `telemetry_contributor.go`: orchestration; respects `enabled` + `match`.
 - `telemetry_contributor_agentgateway.go`: Prom queries, `WorkloadsForService`, ztunnel correlation, `addTraffic`.
 - `appender/ambient.go`: safe waypoint edge removal when many contributor edges exist.
-
-**Workload metrics (`business/agentgateway_workload_metrics.go`)**
-
-- When `GetMetrics` is workload-scoped and `GatewayHasAgentgatewayMetrics` is true, fetch `agentgateway_*` mapped to standard Kiali metric names. Independent of `graph_telemetry.contributors`.
 
 **Config (`config/config.go`)**
 
@@ -106,7 +102,7 @@ Defaults when `contributors` is omitted: agentgateway enabled (see `EffectiveGra
 # Non-Goals
 
 - Declarative PromQL / label-mapping profiles in config.
-- A shared contributor registry for workload metrics (graph config does not drive metrics).
+- Workload detail metrics for agentgateway (`agentgateway_*` on the metrics API); follow-up outside this KEP.
 - Primary integration via recording rules to `istio_*` or `kiali_ext_*`.
 - Extending the Extensions appender for native agentgateway.
 - A standalone `telemetryVendor` for agentgateway.
